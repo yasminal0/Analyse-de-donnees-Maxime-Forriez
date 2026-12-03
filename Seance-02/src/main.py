@@ -249,3 +249,51 @@ print("Hors classe (distance = 0, c'est-à-dire 'Sans objet') :", hors_classe)
 
 # Question bonus
 print("Question bonus")
+
+# --- Bonus 1 : diagrammes circulaires avec le vrai nom des territoires, dans img2 ---
+os.makedirs("img2", exist_ok=True)
+noms = pd.read_excel("./data/country_names.xls")
+# Dictionnaire code ISO -> nom du territoire en français (colonne "nom")
+dictionnaire_noms = {}
+for i in range(0, len(noms)):
+    dictionnaire_noms[noms["id_3char"][i]] = noms["nom"][i]
+
+for territoire in resultats:
+    codeiso = territoire[0]
+    nom = dictionnaire_noms.get(codeiso, codeiso.upper())   # si le code n'est pas trouvé, on garde le code ISO
+    plt.figure()
+    plt.pie([int(territoire[1]), int(territoire[2])], labels=["Exportations", "Importations"], autopct="%1.1f %%")
+    plt.title(nom + " - Commerce 2024 (dollars courants)")
+    plt.savefig("img2/" + codeiso + "-circulaire.png")
+    plt.close()
+print("55 diagrammes circulaires créés dans img2 avec le nom des territoires")
+
+# --- Bonus 2 : export des listes calculées en CSV et en Excel ---
+os.makedirs("csv", exist_ok=True)
+os.makedirs("xlsx", exist_ok=True)
+
+def exporter(tableau, nomfichier):
+    """Enregistre un DataFrame en .csv dans csv/ et en .xlsx dans xlsx/"""
+    tableau.to_csv("csv/" + nomfichier + ".csv", index=False, encoding="utf-8")
+    tableau.to_excel("xlsx/" + nomfichier + ".xlsx", index=False)
+    print("Fichiers créés : csv/" + nomfichier + ".csv et xlsx/" + nomfichier + ".xlsx")
+
+# Totaux des exportations et importations par territoire (question 11)
+totaux = pd.DataFrame({"code_iso": [t[0] for t in resultats],
+                       "territoire": [dictionnaire_noms.get(t[0], t[0].upper()) for t in resultats],
+                       "exportations_usd": [int(t[1]) for t in resultats],
+                       "importations_usd": [int(t[2]) for t in resultats]})
+exporter(totaux, "totaux-par-territoire")
+
+# Paramètres statistiques, distances interquartile et interdécile (questions 12 à 14), un fichier par colonne
+for i in range(0, len(donnees2titre)):
+    tableau = pd.DataFrame(parametres[i], columns=["code_iso", "moyenne", "mediane", "mode", "ecart_type", "ecart_absolu_moyen", "etendue"])
+    tableau.insert(1, "territoire", [dictionnaire_noms.get(c, c.upper()) for c in tableau["code_iso"]])
+    tableau["interquartile"] = [q[1] for q in quartiles[i]]
+    tableau["interdecile"] = [d[1] for d in deciles[i]]
+    exporter(tableau, "parametres-" + donnees2titre[i])
+
+# Classes de distances (question 16)
+classes = pd.DataFrame({"classe": ["]" + str(bornes[k]) + ", " + str(bornes[k + 1]) + "]" for k in range(0, len(effectifs))] + ["hors classe (Sans objet)"],
+                        "effectif": effectifs + [hors_classe]})
+exporter(classes, "classes-de-distances")

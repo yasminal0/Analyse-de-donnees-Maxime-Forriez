@@ -185,3 +185,79 @@ print("2026 : Spearman =", round(spearman2026.statistic, 4), "(p =", round(spear
 
 # Question Bonus
 print("Question Bonus")
+
+# Fonction factorisée : à partir de deux classements [rang, nom], elle renvoie Spearman et Kendall
+def analyseDesRangs(ordre1, ordre2):
+    """Compare deux classements : renvoie (spearman, p_spearman, kendall, p_kendall, nb_individus)"""
+    classement = classementPays(ordre1, ordre2)
+    classement.sort()
+    rangs1 = []
+    rangs2 = []
+    for element in classement:
+        rangs1.append(element[0])
+        rangs2.append(element[1])
+    spearman = scipy.stats.spearmanr(rangs1, rangs2)
+    kendall = scipy.stats.kendalltau(rangs1, rangs2)
+    return spearman.statistic, spearman.pvalue, kendall.statistic, kendall.pvalue, len(rangs1)
+
+# --- Exportations et importations, choix 1 : lois rang-taille des 27 dernières valeurs et de toutes les valeurs ---
+for i in range(0, len(colonnes)):
+    dernieres_triees = ordreDecroissant(dernieres[i])
+    toutes_triees = ordreDecroissant(list(afrique[colonnes[i]]))
+    plt.figure()
+    plt.plot(conversionLog(list(range(1, len(dernieres_triees) + 1))), conversionLog(dernieres_triees), marker="o", label="27 dernières valeurs")
+    plt.plot(conversionLog(list(range(1, len(toutes_triees) + 1))), conversionLog(toutes_triees), marker="o", label="Toutes les valeurs (55)")
+    plt.plot(conversionLog(rangs), conversionLog(premieres[i]), marker="o", label="28 premières valeurs")
+    plt.title("Loi rang-taille (log-log) : " + colonnes[i])
+    plt.xlabel("log(rang)")
+    plt.ylabel("log(" + colonnes[i] + ")")
+    plt.legend()
+    plt.savefig("img/bonus-rang-taille-" + colonnes[i] + ".png")
+    plt.close()
+    print("Image créée : img/bonus-rang-taille-" + colonnes[i] + ".png")
+# Conclusion : les trois courbes n'ont pas la même pente. La loi rang-taille n'est donc pas
+# une droite parfaite sur toutes les valeurs : elle dépend du sous-ensemble de territoires choisi,
+# et les petits territoires (en bas du classement) s'écartent de la droite.
+
+# --- Exportations et importations, choix 2 : comparaison des classements avec Spearman et Kendall ---
+codes = list(afrique["origin_id"])
+for unite in [["export_val", "import_val"], ["export_ton", "import_ton"]]:
+    ordre_export = ordrePopulation(list(afrique[unite[0]]), codes)
+    ordre_import = ordrePopulation(list(afrique[unite[1]]), codes)
+    sp, psp, kd, pkd, nb = analyseDesRangs(ordre_export, ordre_import)
+    print("Classement", unite[0], "contre", unite[1], ": Spearman =", round(sp, 4), "(p =", round(psp, 6), ")",
+          "- Kendall =", round(kd, 4), "(p =", round(pkd, 6), ") sur", nb, "territoires")
+
+# --- Population mondiale, 1 : la fonction analyseDesRangs factorise le code des questions 12 à 14 ---
+sp, psp, kd, pkd, nb = analyseDesRangs(ordre_pop2007, ordre_densite2007)
+print("Vérification avec la fonction factorisée (2007) : Spearman =", round(sp, 4), "- Kendall =", round(kd, 4))
+
+# --- Population mondiale, 2 : concordance de tous les classements annuels de 2007 à 2026 ---
+# On garde les États qui ont une population pour toutes les années.
+annees = list(range(2007, 2027))
+colonnes_pop = ["Pop " + str(a) for a in annees]
+complets = monde.dropna(subset=colonnes_pop)
+print("États présents de 2007 à 2026 :", len(complets))
+
+# Rangs de chaque État pour chaque année (rang 1 = le plus peuplé)
+matrice_rangs = []
+for colonne in colonnes_pop:
+    matrice_rangs.append(scipy.stats.rankdata(-complets[colonne]))
+matrice_rangs = np.array(matrice_rangs)        # une ligne par année, une colonne par État
+
+# Coefficient de concordance W de Kendall : 1 = classements identiques, 0 = aucune concordance
+m = len(annees)                                 # nombre de classements
+n = len(complets)                               # nombre d'États
+somme_rangs = matrice_rangs.sum(axis=0)
+S = ((somme_rangs - somme_rangs.mean()) ** 2).sum()
+W = 12 * S / (m ** 2 * (n ** 3 - n))
+khi2_W = m * (n - 1) * W
+p_W = scipy.stats.chi2.sf(khi2_W, n - 1)
+print("W de Kendall (2007-2026) =", round(W, 4), "- khi-deux =", round(khi2_W, 2), "- p-value =", p_W)
+
+# Kendall entre chaque année et l'année suivante
+evolution = []
+for k in range(0, m - 1):
+    tau = scipy.stats.kendalltau(matrice_rangs[k], matrice_rangs[k + 1]).statistic
+    evolution.append([str(annees[k]) + "-" + str(annees[k + 1]), round(tau, 4)])
+print(pd.DataFrame(evolution, columns=["annees", "kendall"]).to_string())
